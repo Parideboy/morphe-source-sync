@@ -12,3 +12,6 @@ captures/
 # OS
 Thumbs.db
 .DS_Store
+
+# Release artifacts are built, not committed
+*.apk
