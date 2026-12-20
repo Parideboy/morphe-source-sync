@@ -10,8 +10,8 @@ android {
         applicationId = "dev.parideboy.morphesync"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "4.0.1"
+        versionCode = 9
+        versionName = "3.0.1"
     }
 
     buildTypes {
