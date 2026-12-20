@@ -93,6 +93,7 @@ other than the catalog, the bundle probes and Morphe's launch intent.
 | --- | --- |
 | `INTERNET`, `ACCESS_NETWORK_STATE` | catalog + bundle probes |
 | `POST_NOTIFICATIONS` | the optional daily check |
+| `QUERY_ALL_PACKAGES` | the Installed apps scope; on Android 11+ without it `getInstalledPackages()` only sees packages named in `<queries>` |
 | `<queries>` for `app.morphe.manager` | to detect Morphe and open it |
 
 Writes go through `MediaStore.Downloads`, so no storage permission is requested.
