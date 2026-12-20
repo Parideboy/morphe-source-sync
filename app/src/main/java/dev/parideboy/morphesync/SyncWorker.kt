@@ -1,10 +1,13 @@
 package dev.parideboy.morphesync
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
@@ -18,42 +21,46 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
-/** Daily catalog check. WorkManager handles persistence, reboot and retry. */
+/** Daily catalog check. Notifies when the catalog itself changed since the last look. */
 class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         runCatching {
             val entries = fetchCatalog()
-            val all = resolveAll(entries)
-            val scoped = if (Store.onlyInstalled(applicationContext)) {
-                onlyInstalled(all, installedPackages(applicationContext))
-            } else all
-            val res = diff(scoped, Store.synced(applicationContext))
+            val resolved = resolveAll(entries)
+            val signature = catalogSignature(resolved)
+            val previous = Store.signature(applicationContext)
+            Store.setSignature(applicationContext, signature)
             Store.setLastCheck(applicationContext, System.currentTimeMillis())
-            Store.setCatalogCount(applicationContext, all.size)
-            if (res.added.size + res.removed.size > 0) notifyChange(res)
+            Store.setCatalogCount(applicationContext, resolved.size)
+            if (previous.isNotEmpty() && previous != signature) {
+                notifyChange(resolved.size)
+            }
         }.fold(onSuccess = { Result.success() }, onFailure = { Result.retry() })
     }
 
-    private fun notifyChange(res: Resolved) {
+    private fun notifyChange(count: Int) {
         val nm = applicationContext.getSystemService(NotificationManager::class.java) ?: return
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL, applicationContext.getString(R.string.channel_catalog), NotificationManager.IMPORTANCE_DEFAULT)
+            NotificationChannel(
+                CHANNEL,
+                applicationContext.getString(R.string.channel_catalog),
+                NotificationManager.IMPORTANCE_DEFAULT,
+            )
         )
-        if (applicationContext.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED && android.os.Build.VERSION.SDK_INT >= 33
+        if (Build.VERSION.SDK_INT >= 33 &&
+            applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
         ) return
-        val open = android.app.PendingIntent.getActivity(
+        val open = PendingIntent.getActivity(
             applicationContext, 0,
             Intent(applicationContext, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val n = NotificationCompat.Builder(applicationContext, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_sync)
-            .setContentTitle(
-                applicationContext.getString(R.string.notify_title, res.added.size, res.removed.size)
-            )
+            .setContentTitle(applicationContext.getString(R.string.notify_title, count))
             .setContentText(applicationContext.getString(R.string.notify_text))
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

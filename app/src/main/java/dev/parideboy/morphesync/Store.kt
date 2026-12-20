@@ -3,22 +3,11 @@ package dev.parideboy.morphesync
 import android.content.Context
 import androidx.core.content.edit
 
-/** Persisted state: synced baseline, keep list, toggles, last-check stamp. */
+/** Persisted state: keep list, toggles, timestamps, catalog fingerprint. */
 object Store {
     private const val FILE = "morphe-sync"
 
     private fun p(ctx: Context) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
-
-    fun synced(ctx: Context): Set<String> =
-        p(ctx).getStringSet("synced", emptySet())?.toSet() ?: emptySet()
-
-    fun setSynced(ctx: Context, urls: Collection<String>) {
-        p(ctx).edit { putStringSet("synced", urls.toSet()) }
-    }
-
-    fun addSynced(ctx: Context, urls: Collection<String>) {
-        setSynced(ctx, synced(ctx) + urls)
-    }
 
     fun keep(ctx: Context): String = p(ctx).getString("keep", "") ?: ""
 
@@ -35,10 +24,22 @@ object Store {
         p(ctx).edit { putLong("lastCheck", value) }
     }
 
+    fun lastWrite(ctx: Context): Long = p(ctx).getLong("lastWrite", 0)
+
+    fun setLastWrite(ctx: Context, value: Long) {
+        p(ctx).edit { putLong("lastWrite", value) }
+    }
+
     fun catalogCount(ctx: Context): Int = p(ctx).getInt("lastCatalogCount", 0)
 
     fun setCatalogCount(ctx: Context, value: Int) {
         p(ctx).edit { putInt("lastCatalogCount", value) }
+    }
+
+    fun signature(ctx: Context): String = p(ctx).getString("signature", "") ?: ""
+
+    fun setSignature(ctx: Context, value: String) {
+        p(ctx).edit { putString("signature", value) }
     }
 
     fun prerelease(ctx: Context): Boolean = p(ctx).getBoolean("prerelease", true)

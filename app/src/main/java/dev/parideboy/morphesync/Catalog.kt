@@ -1,14 +1,14 @@
 package dev.parideboy.morphesync
 
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.net.HttpURLConnection
+import java.net.URL
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.util.concurrent.atomic.AtomicInteger
@@ -22,7 +22,6 @@ data class CatalogEntry(
     val source: String = "github",
     val branch: String? = null,
     val name: String? = null,
-    val deepLink: String? = null,
     val apps: List<String> = emptyList(),
     var url: String? = null,
     var ok: Boolean = false,
@@ -31,13 +30,7 @@ data class CatalogEntry(
     val displayName: String get() = name?.takeIf { it.isNotBlank() } ?: owner
 }
 
-data class Resolved(
-    val catalog: List<CatalogEntry>,
-    val added: List<CatalogEntry>,
-    val removed: List<String>,
-)
-
-/** Raw patches-bundle.json URL for a host/repo/branch. Mirrors tools/morphe_sources.py. */
+/** Raw patches-bundle.json URL for a host/repo/branch. */
 fun rawUrl(host: String, repo: String, branch: String): String {
     val owner = repo.substringBefore('/')
     val name = repo.substringAfter('/', repo)
@@ -122,9 +115,8 @@ fun fetchCatalog(): List<CatalogEntry> {
                 source = o.optString("source").ifBlank { "github" },
                 branch = o.optString("branch").ifBlank { null },
                 name = o.optString("name").ifBlank { null },
-                deepLink = o.optString("deepLink").ifBlank { null },
-                apps = o.optJSONArray("targetApps")?.let { arr ->
-                    (0 until arr.length()).mapNotNull { i -> arr.optString(i).ifBlank { null } }
+                apps = o.optJSONArray("targetApps")?.let { apps ->
+                    (0 until apps.length()).mapNotNull { k -> apps.optString(k).ifBlank { null } }
                 }.orEmpty(),
             )
         )
@@ -153,28 +145,6 @@ suspend fun resolveAll(
     }
 }
 
-/**
- * added = catalog - synced, removed = synced - catalog. URLs compared lowercased.
- * A catalog entry whose probe failed keeps the URL it was synced with: a timeout or rate
- * limit must never read as "left the catalog", or a Replace import would delete it.
- */
-fun diff(bundles: List<CatalogEntry>, synced: Set<String>): Resolved {
-    val syncedByKey = synced.associateBy { it.lowercase() }
-    val ok = bundles.mapNotNull { e ->
-        if (e.ok && e.url != null) e
-        else candidateBranches(e)
-            .firstNotNullOfOrNull { syncedByKey[rawUrl(e.source, e.repo, it).lowercase()] }
-            ?.let { e.copy(url = it, ok = true) }
-    }.distinctBy { it.url!!.lowercase() }
-    val catalogKeys = ok.map { it.url!!.lowercase() }.toSet()
-    val syncedKeys = synced.map { it.lowercase() }.toSet()
-    return Resolved(
-        catalog = ok,
-        added = ok.filter { it.url!!.lowercase() !in syncedKeys },
-        removed = synced.filter { it.lowercase() !in catalogKeys }.sorted(),
-    )
-}
-
 /** Every package name installed on this device. */
 fun installedPackages(ctx: android.content.Context): Set<String> = runCatching {
     val pm = ctx.packageManager
@@ -193,3 +163,7 @@ fun installedPackages(ctx: android.content.Context): Set<String> = runCatching {
  */
 fun onlyInstalled(entries: List<CatalogEntry>, installed: Set<String>): List<CatalogEntry> =
     entries.filter { e -> e.apps.isEmpty() || e.apps.any { it in installed } }
+
+/** Stable fingerprint of the catalog's URL set, for the background change notice. */
+fun catalogSignature(entries: List<CatalogEntry>): String =
+    entries.mapNotNull { it.url }.sorted().joinToString("\n").hashCode().toString()

@@ -107,12 +107,6 @@ fun writeImportFile(ctx: Context, content: String): Uri? {
     return uri
 }
 
-/** Deep link into Morphe Manager for one catalog entry. */
-fun addSourceIntent(entry: CatalogEntry): Intent? {
-    val link = entry.deepLink ?: return null
-    return Intent(Intent.ACTION_VIEW, Uri.parse(link)).setPackage(MANAGER_PACKAGE)
-}
-
 /** Name MediaStore actually gave the file (it appends " (1)" when it can't reuse ours). */
 fun displayName(ctx: Context, uri: Uri): String = runCatching {
     ctx.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
