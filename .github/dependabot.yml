@@ -1,0 +1,15 @@
+version: 2
+updates:
+  # Covers gradle/libs.versions.toml (libraries and the Android Gradle Plugin) and the Gradle wrapper.
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # One PR for routine bumps; major versions get their own.
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

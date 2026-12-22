@@ -46,7 +46,7 @@ The pre-installed Morphe source and local bundles are untouched by Replace.
 
 ## Build
 
-Requires JDK 21 and an Android SDK with platform + build-tools 36. Point `local.properties` at it:
+Requires JDK 21 and an Android SDK with platform 37 + build-tools 36. Point `local.properties` at it:
 
 ```properties
 sdk.dir=/path/to/Android/sdk
