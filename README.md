@@ -10,15 +10,16 @@ way you want, and writes a settings-import file that puts Morphe's custom source
 with the catalog.
 
 ```
-dev.parideboy.morphesync · minSdk 29 · targetSdk 36 · Material 3 · ~2.4 MB
+dev.parideboy.morphesync · minSdk 29 · targetSdk 36 · Material 3 Expressive · ~2.7 MB
 ```
 
 ## What it does
 
 1. **Check catalog** — downloads `https://morphe-patches.software/data/bundles.json` and resolves
    each bundle's `patches-bundle.json` URL (declared branch first, then `main` / `master` / `dev`).
-   Every source is listed with its bundle name, `owner/repo`, and whether its target app is on this
-   phone. Tap a row to copy its bundle URL.
+   Every source is listed with its maintainer's picture, patch count, stars, and a check mark when a
+   target app is on this phone. Tap a row to copy its bundle URL. The list is saved, so the app opens
+   on the last check; the first run checks by itself.
 2. **Scope** — the only filter:
    - **All repos** — every catalog bundle.
    - **Installed apps** — only bundles whose `targetApps` are installed here. Bundles that declare
@@ -75,9 +76,10 @@ key in this repo.
 app/src/main/java/dev/parideboy/morphesync/
   Catalog.kt       catalog fetch, branch resolution, installed-only filter
   Delivery.kt      import-file JSON, MediaStore write
-  Store.kt         keep list, toggles, timestamps, catalog fingerprint
-  MainActivity.kt  the single screen + Settings bottom sheet
+  Store.kt         keep list, toggles, timestamps, the saved catalog and its fingerprint
+  MainActivity.kt  the single screen + Settings and import bottom sheets
   SourceAdapter.kt RecyclerView rows for the source list
+  Avatars.kt       maintainer pictures, memory + disk cache
   SyncWorker.kt    daily WorkManager job + notification
   SyncApp.kt       Material You dynamic colour
 app/src/test/java/dev/parideboy/morphesync/CatalogTest.kt
@@ -85,13 +87,14 @@ app/src/test/java/dev/parideboy/morphesync/CatalogTest.kt
 
 Networking is `HttpURLConnection` with a 16-permit coroutine gate over ~800 probes; JSON is
 `org.json`; state is `SharedPreferences`. No analytics, no crash reporter, and no network calls
-other than the catalog, the bundle probes and Morphe's launch intent.
+other than the catalog, the bundle probes and the maintainer pictures (GitHub, GitLab, Codeberg or
+Gravatar, as listed in the catalog), which are cached on the phone.
 
 ## Permissions
 
 | Permission | Why |
 | --- | --- |
-| `INTERNET`, `ACCESS_NETWORK_STATE` | catalog + bundle probes |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | catalog, bundle probes, maintainer pictures |
 | `POST_NOTIFICATIONS` | the optional daily check |
 | `QUERY_ALL_PACKAGES` | the Installed apps scope; on Android 11+ without it `getInstalledPackages()` only sees packages named in `<queries>` |
 | `<queries>` for `app.morphe.manager` | to detect Morphe and open it |

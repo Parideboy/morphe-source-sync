@@ -30,9 +30,7 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val resolved = resolveAll(entries)
             val signature = catalogSignature(resolved)
             val previous = Store.signature(applicationContext)
-            Store.setSignature(applicationContext, signature)
-            Store.setLastCheck(applicationContext, System.currentTimeMillis())
-            Store.setCatalogCount(applicationContext, resolved.size)
+            Store.saveCheck(applicationContext, resolved)
             if (previous.isNotEmpty() && previous != signature) {
                 notifyChange(resolved.size)
             }

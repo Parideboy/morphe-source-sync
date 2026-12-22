@@ -1,7 +1,10 @@
 package dev.parideboy.morphesync
 
 import android.content.Context
+import android.util.AtomicFile
 import androidx.core.content.edit
+import java.io.File
+import java.io.IOException
 
 /** Persisted state: keep list, toggles, timestamps, catalog fingerprint. */
 object Store {
@@ -20,9 +23,27 @@ object Store {
 
     fun lastCheck(ctx: Context): Long = p(ctx).getLong("lastCheck", 0)
 
-    fun setLastCheck(ctx: Context, value: Long) {
-        p(ctx).edit { putLong("lastCheck", value) }
+    /** Saves a finished check: the list itself, when it ran, and its fingerprint. */
+    fun saveCheck(ctx: Context, entries: List<CatalogEntry>) {
+        val file = AtomicFile(File(ctx.filesDir, "catalog.json"))
+        val out = file.startWrite()
+        try {
+            out.write(catalogToJson(entries).toByteArray())
+            file.finishWrite(out)
+        } catch (e: IOException) {
+            file.failWrite(out)
+            throw e
+        }
+        p(ctx).edit {
+            putLong("lastCheck", System.currentTimeMillis())
+            putString("signature", catalogSignature(entries))
+        }
     }
+
+    /** The list from the last check, or null when there is none to show. */
+    fun savedCatalog(ctx: Context): List<CatalogEntry>? = runCatching {
+        parseCatalog(String(AtomicFile(File(ctx.filesDir, "catalog.json")).readFully()))
+    }.getOrNull()?.ifEmpty { null }
 
     fun lastWrite(ctx: Context): Long = p(ctx).getLong("lastWrite", 0)
 
@@ -30,17 +51,7 @@ object Store {
         p(ctx).edit { putLong("lastWrite", value) }
     }
 
-    fun catalogCount(ctx: Context): Int = p(ctx).getInt("lastCatalogCount", 0)
-
-    fun setCatalogCount(ctx: Context, value: Int) {
-        p(ctx).edit { putInt("lastCatalogCount", value) }
-    }
-
     fun signature(ctx: Context): String = p(ctx).getString("signature", "") ?: ""
-
-    fun setSignature(ctx: Context, value: String) {
-        p(ctx).edit { putString("signature", value) }
-    }
 
     fun prerelease(ctx: Context): Boolean = p(ctx).getBoolean("prerelease", true)
 

@@ -1,48 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Morphe Source Sync</string>
-    <string name="tagline">Morphe patch sources, straight from the catalog</string>
-    <string name="dash">—</string>
-    <string name="sources_all">sources in catalog</string>
-    <string name="sources_scoped">sources for installed apps</string>
-    <string name="last_check_never">Last check: never</string>
-    <string name="last_check">Last check: %1$s</string>
-    <string name="last_check_unreachable">%1$d unreachable</string>
-    <string name="last_write">Last import file: %1$s</string>
-    <string name="never">never</string>
-    <string name="check_failed">Check failed: %1$s</string>
     <string name="check_catalog">Check catalog</string>
     <string name="write_import">Write import file</string>
-    <string name="badge_installed">on phone</string>
-    <string name="badge_unknown">no target</string>
     <string name="scope_all">All repos</string>
     <string name="scope_installed">Installed apps</string>
-    <string name="empty_before_check">Tap “Check catalog” to load every bundle from morphe-patches.software.</string>
     <string name="empty_none">No sources match this scope.</string>
     <string name="copied">Copied %1$s</string>
 
     <string name="import_title">Import file ready</string>
-    <string name="import_written">Download/%1$s — %2$d sources, %3$s.</string>
-    <string name="import_help">In Morphe: Settings → Backup &amp; restore → Import manager settings → pick that file → choose Replace, and untick every section except Sources. Replace also removes custom sources missing from the file, which is why your own bundles belong in “Always keep”.</string>
     <string name="import_write_failed">Could not write Download/%1$s</string>
-    <string name="prerelease_on">pre-release patches on</string>
-    <string name="prerelease_off">pre-release patches off</string>
     <string name="open_morphe">Open Morphe</string>
-    <string name="close">Close</string>
 
     <string name="settings_title">Settings</string>
     <string name="prerelease">Pre-release patches</string>
-    <string name="prerelease_hint">Written as "prerelease" on every source in the import file.</string>
     <string name="daily_check">Daily background check</string>
-    <string name="daily_check_hint">Notifies once a day when the catalog itself gained or lost a bundle. Runs through WorkManager and survives reboots.</string>
     <string name="keep_label">Always keep these sources</string>
-    <string name="keep_hint">One raw bundle URL per line. They are added to every import file even when they are not in the catalog, so Replace will not delete them.</string>
-    <string name="keep_placeholder">https://raw.githubusercontent.com/owner/repo/main/patches-bundle.json</string>
-    <string name="done">Done</string>
 
-    <string name="manager_missing">Morphe Manager (app.morphe.manager) is not installed.</string>
     <string name="manager_not_installed">Morphe Manager not installed</string>
     <string name="channel_catalog">Catalog changes</string>
     <string name="notify_title">Morphe catalog updated: %1$d sources</string>
     <string name="notify_text">Tap to review and write a new import file</string>
+    <string name="status_never">Not checked yet</string>
+    <string name="status">%1$s · checked %2$s</string>
+    <string name="status_unreachable">%1$s · %2$d unreachable</string>
+    <string name="checking">Checking the catalog…</string>
+    <string name="checking_progress">Checking %1$d of %2$d…</string>
+    <string name="check_failed">Couldn’t reach the catalog. Check your connection and try again.</string>
+    <string name="empty_first_check">Loading every source from morphe-patches.software. The first check takes a moment.</string>
+    <string name="empty_failed">No sources loaded yet. Tap the refresh button to try again.</string>
+    <string name="on_phone">App is on this phone</string>
+    <string name="no_target">No app listed</string>
+    <string name="stars">★ %1$s</string>
+    <string name="last_write">Last import file written %1$s</string>
+    <string name="last_write_never">No import file written yet</string>
+    <string name="prerelease_hint">Turn on early patch versions for every source in the import file</string>
+    <string name="daily_check_hint">Get a notification when sources are added or removed</string>
+    <string name="keep_hint">Your own sources, one link per line. They go into every import file, so Replace won’t delete them.</string>
+    <string name="keep_field">Links to patches-bundle.json</string>
+    <string name="import_summary">%1$s, %2$s. Saved to Download/%3$s</string>
+    <string name="prerelease_on">pre-release patches on</string>
+    <string name="prerelease_off">pre-release patches off</string>
+    <string name="import_step1">In Morphe, open Settings → Backup &amp; restore → Import manager settings</string>
+    <string name="import_step2">Pick %1$s</string>
+    <string name="import_step3">Leave only Sources ticked</string>
+    <string name="import_step4">Choose Replace</string>
+    <string name="import_warning">Replace removes any source you added that isn’t in this file. Keep your own by adding them in Settings first.</string>
+    <plurals name="sources">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <plurals name="patches">
+        <item quantity="one">%1$d patch</item>
+        <item quantity="other">%1$d patches</item>
+    </plurals>
 </resources>

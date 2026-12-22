@@ -90,4 +90,31 @@ class CatalogTest {
         assertEquals(1, entries.size)
         assertEquals("https://x/a", entries[0].url)
     }
+
+    @Test
+    fun savedCatalogReadsBackUnchanged() {
+        val entries = listOf(
+            CatalogEntry(
+                "o/a", source = "gitlab", branch = "dev", name = "Alpha", apps = listOf("com.a"),
+                avatar = "https://x/a.png", patches = 12, stars = 340, url = "https://x/a", ok = true,
+            ),
+            CatalogEntry("o/b", url = "https://x/b"),
+        )
+        assertEquals(entries, parseCatalog(catalogToJson(entries)))
+    }
+
+    @Test
+    fun agoPicksTheLargestUnit() {
+        val hour = 3_600_000L
+        assertEquals("just now", ago(0, 59_000))
+        assertEquals("5 min ago", ago(0, 5 * 60_000))
+        assertEquals("23 h ago", ago(0, 23 * hour))
+        assertEquals("yesterday", ago(0, 30 * hour))
+        assertEquals("2 days ago", ago(0, 49 * hour))
+    }
+
+    @Test
+    fun shortCountAbbreviatesThousands() {
+        assertEquals(listOf("999", "1k", "1.2k", "12.9k"), listOf(999, 1000, 1240, 12_999).map(::shortCount))
+    }
 }

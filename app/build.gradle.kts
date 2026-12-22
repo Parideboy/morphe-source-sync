@@ -10,8 +10,8 @@ android {
         applicationId = "dev.parideboy.morphesync"
         minSdk = 29
         targetSdk = 36
-        versionCode = 9
-        versionName = "3.0.1"
+        versionCode = 10
+        versionName = "3.1.0"
     }
 
     buildTypes {
@@ -44,5 +44,6 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.material)
+    testImplementation(libs.json) // android.jar only stubs org.json
     testImplementation(libs.junit)
 }

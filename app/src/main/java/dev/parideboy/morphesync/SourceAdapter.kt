@@ -3,31 +3,35 @@ package dev.parideboy.morphesync
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.color.MaterialColors
+import com.google.android.material.listitem.ListItemViewHolder
+import kotlinx.coroutines.CoroutineScope
 
-enum class TargetState { INSTALLED, UNKNOWN, MISSING }
-
-/** One source that will go into the import file. `source` is the raw bundle URL. */
+/** One source that will go into the import file. `url` is the raw bundle URL. */
 data class SourceRow(
     val name: String,
     val repo: String,
     val url: String,
-    val target: TargetState,
+    val details: String,
+    val avatar: String?,
+    val onPhone: Boolean,
 )
 
-class SourceAdapter(private val onCopy: (SourceRow) -> Unit) :
-    ListAdapter<SourceRow, SourceAdapter.Holder>(DIFF) {
+class SourceAdapter(
+    private val scope: CoroutineScope,
+    private val onCopy: (SourceRow) -> Unit,
+) : ListAdapter<SourceRow, SourceAdapter.Holder>(DIFF) {
 
-    class Holder(view: View) : RecyclerView.ViewHolder(view) {
+    class Holder(view: View) : ListItemViewHolder(view) {
         val initial: TextView = view.findViewById(R.id.initial)
+        val avatar: ImageView = view.findViewById(R.id.avatar)
         val name: TextView = view.findViewById(R.id.name)
-        val repo: TextView = view.findViewById(R.id.repo)
-        val badge: TextView = view.findViewById(R.id.badge)
+        val details: TextView = view.findViewById(R.id.details)
+        val check: View = view.findViewById(R.id.check)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
@@ -35,27 +39,12 @@ class SourceAdapter(private val onCopy: (SourceRow) -> Unit) :
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val row = getItem(position)
+        holder.bind(position, itemCount) // rounds the outer corners of the first and last row
         holder.initial.text = row.name.take(1).uppercase()
+        Avatars.load(scope, holder.avatar, row.avatar)
         holder.name.text = row.name
-        holder.repo.text = row.repo
-        holder.badge.isVisible = row.target != TargetState.MISSING
-        when (row.target) {
-            TargetState.INSTALLED -> {
-                holder.badge.setBackgroundResource(R.drawable.bg_badge_installed)
-                holder.badge.setTextColor(
-                    MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnPrimaryContainer)
-                )
-                holder.badge.setText(R.string.badge_installed)
-            }
-            TargetState.UNKNOWN -> {
-                holder.badge.setBackgroundResource(R.drawable.bg_badge_unknown)
-                holder.badge.setTextColor(
-                    MaterialColors.getColor(holder.itemView, com.google.android.material.R.attr.colorOnSurfaceVariant)
-                )
-                holder.badge.setText(R.string.badge_unknown)
-            }
-            TargetState.MISSING -> holder.badge.text = ""
-        }
+        holder.details.text = row.details
+        holder.check.isVisible = row.onPhone
         holder.itemView.setOnClickListener { onCopy(row) }
     }
 

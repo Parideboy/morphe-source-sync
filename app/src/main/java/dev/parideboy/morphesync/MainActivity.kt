@@ -6,7 +6,9 @@ import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,17 +16,20 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.children
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.appbar.AppBarLayout
+import com.google.android.material.appbar.CollapsingToolbarLayout
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
+import com.google.android.material.listitem.ListItemLayout
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.snackbar.Snackbar
@@ -32,28 +37,19 @@ import com.google.android.material.textfield.TextInputEditText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
-    private lateinit var appBar: AppBarLayout
-    private lateinit var wrapper: View
-    private lateinit var statCount: TextView
-    private lateinit var statLabel: TextView
-    private lateinit var statCheck: TextView
+    private lateinit var collapsing: CollapsingToolbarLayout
+    private lateinit var checkItem: MenuItem
     private lateinit var progress: LinearProgressIndicator
-    private lateinit var scopeGroup: MaterialButtonToggleGroup
-    private lateinit var sourceList: RecyclerView
     private lateinit var emptyState: TextView
-    private lateinit var checkBtn: MaterialButton
-    private lateinit var syncBtn: MaterialButton
-    private val sourceAdapter = SourceAdapter(::copySource)
+    private lateinit var syncBtn: ExtendedFloatingActionButton
+    private val sourceAdapter by lazy { SourceAdapter(lifecycleScope, ::copySource) }
 
     private var busy = false
+    private var failed = false
     private var resolved: List<CatalogEntry>? = null
     private var installed: Set<String> = emptySet()
-    private var unreachable = 0
     private var scopeInstalled = false
 
     private val notificationPermission =
@@ -65,116 +61,111 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
-        appBar = findViewById(R.id.appBar)
-        wrapper = findViewById(R.id.wrapper)
-        statCount = findViewById(R.id.statCount)
-        statLabel = findViewById(R.id.statLabel)
-        statCheck = findViewById(R.id.statCheck)
+        collapsing = findViewById(R.id.collapsing)
         progress = findViewById(R.id.progress)
-        scopeGroup = findViewById(R.id.scopeGroup)
-        sourceList = findViewById(R.id.sourceList)
         emptyState = findViewById(R.id.emptyState)
-        checkBtn = findViewById(R.id.checkBtn)
         syncBtn = findViewById(R.id.syncBtn)
-        sourceList.adapter = sourceAdapter
+        syncBtn.setOnClickListener { writeImport() }
 
         val toolbar = findViewById<MaterialToolbar>(R.id.toolbar)
-        setSupportActionBar(toolbar)
+        checkItem = toolbar.menu.findItem(R.id.actionCheck)
         toolbar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.actionSettings) openSettings()
+            when (item.itemId) {
+                R.id.actionCheck -> runCheck()
+                R.id.actionSettings -> openSettings()
+            }
             true
         }
 
-        // Edge-to-edge: bars on the shell, keyboard on the content.
+        val sourceList = findViewById<RecyclerView>(R.id.sourceList)
+        sourceList.adapter = sourceAdapter
+        sourceList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0) syncBtn.shrink() else if (dy < 0) syncBtn.extend()
+            }
+        })
+
+        // Edge-to-edge: the list scrolls under the navigation bar and clears the floating button.
+        val appBar = findViewById<View>(R.id.appBar)
+        val side = resources.getDimensionPixelSize(R.dimen.screen_margin)
+        val fabSpace = resources.getDimensionPixelSize(R.dimen.fab_space)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
             appBar.updatePadding(top = bars.top, left = bars.left, right = bars.right)
-            wrapper.updatePadding(left = bars.left, right = bars.right, bottom = maxOf(bars.bottom, ime))
-            insets
+            sourceList.updatePadding(
+                left = side + bars.left, right = side + bars.right, bottom = fabSpace + bars.bottom
+            )
+            syncBtn.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = side + bars.bottom
+                rightMargin = side + bars.right
+            }
+            WindowInsetsCompat.CONSUMED
         }
 
         scopeInstalled = Store.onlyInstalled(this)
+        val scopeGroup = findViewById<MaterialButtonToggleGroup>(R.id.scopeGroup)
         scopeGroup.check(if (scopeInstalled) R.id.scopeInstalled else R.id.scopeAll)
         scopeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
             if (!isChecked) return@addOnButtonCheckedListener
-            val next = checkedId == R.id.scopeInstalled
-            if (next == scopeInstalled) return@addOnButtonCheckedListener
-            scopeInstalled = next
-            Store.setOnlyInstalled(this, next)
+            scopeInstalled = checkedId == R.id.scopeInstalled
+            Store.setOnlyInstalled(this, scopeInstalled)
             render()
         }
+    }
 
-        checkBtn.setOnClickListener { runCheck() }
-        syncBtn.setOnClickListener { writeImport() }
-
-        refreshStatus()
-        render()
+    /**
+     * Opens on the last saved list and checks by itself only when there is none. Runs on every
+     * return to the app, so it also picks up the daily check's list and newly installed apps.
+     */
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch {
+            val (saved, pkgs) = withContext(Dispatchers.IO) {
+                Store.savedCatalog(this@MainActivity) to installedPackages(this@MainActivity)
+            }
+            if (busy) return@launch
+            resolved = saved ?: resolved
+            installed = pkgs
+            if (resolved == null) runCheck() else render()
+        }
     }
 
     private fun snack(message: String) =
-        Snackbar.make(findViewById(R.id.root), message, Snackbar.LENGTH_SHORT).show()
-
-    private fun stamp(millis: Long): String {
-        if (millis <= 0) return getString(R.string.never)
-        return SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(millis))
-    }
-
-    private fun refreshStatus() {
-        val line = StringBuilder(getString(R.string.last_check, stamp(Store.lastCheck(this))))
-        if (unreachable > 0) {
-            line.append(" \u00b7 ").append(getString(R.string.last_check_unreachable, unreachable))
-        }
-        val lastWrite = Store.lastWrite(this)
-        if (lastWrite > 0) {
-            line.append('\n').append(getString(R.string.last_write, stamp(lastWrite)))
-        }
-        statCheck.text = line
-    }
-
-    private fun setBusy(on: Boolean) {
-        busy = on
-        checkBtn.isEnabled = !on
-        progress.isVisible = on
-        if (!on) {
-            progress.isIndeterminate = false
-            progress.setProgressCompat(0, false)
-        }
-        render()
-    }
+        Snackbar.make(findViewById(R.id.root), message, Snackbar.LENGTH_SHORT)
+            .apply { if (syncBtn.isVisible) anchorView = syncBtn }
+            .show()
 
     private fun runCheck() {
         if (busy) return
-        setBusy(true)
-        progress.isIndeterminate = false
+        busy = true
+        failed = false
         progress.setProgressCompat(0, false)
+        render()
         lifecycleScope.launch {
             val outcome = withContext(Dispatchers.IO) {
                 runCatching {
-                    val entries = fetchCatalog()
-                    val all = resolveAll(entries) { done, total ->
+                    val all = resolveAll(fetchCatalog()) { done, total ->
                         runOnUiThread {
-                            progress.isIndeterminate = false
+                            if (!busy) return@runOnUiThread
                             progress.setProgressCompat(done * 100 / total.coerceAtLeast(1), true)
+                            collapsing.subtitle = getString(R.string.checking_progress, done, total)
                         }
                     }
-                    Triple(all, installedPackages(this@MainActivity), entries.size - all.count { it.ok })
+                    Store.saveCheck(this@MainActivity, all)
+                    all to installedPackages(this@MainActivity)
                 }
             }
-            outcome.onFailure { e ->
-                setBusy(false)
-                statCheck.text = getString(R.string.check_failed, e.message ?: e.toString())
-            }.onSuccess { (all, pkgs, bad) ->
+            busy = false
+            outcome.onFailure {
+                failed = true
+                snack(getString(R.string.check_failed))
+            }.onSuccess { (all, pkgs) ->
                 resolved = all
                 installed = pkgs
-                unreachable = bad
-                Store.setLastCheck(this@MainActivity, System.currentTimeMillis())
-                Store.setCatalogCount(this@MainActivity, all.size)
-                Store.setSignature(this@MainActivity, catalogSignature(all))
-                setBusy(false)
-                refreshStatus()
-                render()
             }
+            render()
         }
     }
 
@@ -186,33 +177,46 @@ class MainActivity : AppCompatActivity() {
 
     private fun render() {
         val scoped = scopedEntries()
-        val labelRes = if (scopeInstalled) R.string.sources_scoped else R.string.sources_all
-        statLabel.setText(labelRes)
-        statCount.text = when {
-            scoped != null -> scoped.size.toString()
-            Store.catalogCount(this) > 0 -> Store.catalogCount(this).toString()
-            else -> getString(R.string.dash)
+        checkItem.isEnabled = !busy
+        progress.isVisible = busy
+        collapsing.subtitle = when {
+            busy -> getString(R.string.checking)
+            scoped == null -> getString(R.string.status_never)
+            else -> status(scoped)
         }
-        if (scoped == null) {
-            sourceAdapter.submitList(emptyList())
-            emptyState.isVisible = true
-            emptyState.setText(R.string.empty_before_check)
-            syncBtn.isEnabled = false
-            return
-        }
-        val rows = scoped.map { e ->
-            val target = when {
-                e.apps.isEmpty() -> TargetState.UNKNOWN
-                e.apps.any { it in installed } -> TargetState.INSTALLED
-                else -> TargetState.MISSING
-            }
-            SourceRow(e.displayName, e.repo, e.url.orEmpty(), target)
-        }.sortedBy { it.name.lowercase() }
+        val rows = scoped.orEmpty().map(::toRow).sortedBy { it.name.lowercase() }
         sourceAdapter.submitList(rows)
         emptyState.isVisible = rows.isEmpty()
-        emptyState.setText(R.string.empty_none)
-        syncBtn.isEnabled = rows.isNotEmpty() && !busy
+        emptyState.setText(
+            when {
+                scoped != null -> R.string.empty_none
+                failed -> R.string.empty_failed
+                else -> R.string.empty_first_check
+            }
+        )
+        if (rows.isNotEmpty() && !busy) syncBtn.show() else syncBtn.hide()
     }
+
+    private fun status(scoped: List<CatalogEntry>): String {
+        val count = resources.getQuantityString(R.plurals.sources, scoped.size, scoped.size)
+        val line = getString(R.string.status, count, ago(Store.lastCheck(this)))
+        val unreachable = scoped.count { !it.ok }
+        return if (unreachable == 0) line else getString(R.string.status_unreachable, line, unreachable)
+    }
+
+    private fun toRow(e: CatalogEntry) = SourceRow(
+        name = e.displayName,
+        repo = e.repo,
+        url = e.url.orEmpty(),
+        details = listOfNotNull(
+            getString(R.string.no_target).takeIf { _ -> e.apps.isEmpty() },
+            resources.getQuantityString(R.plurals.patches, e.patches, e.patches),
+            getString(R.string.stars, shortCount(e.stars)).takeIf { _ -> e.stars > 0 },
+            e.repo.substringAfter('/'),
+        ).joinToString(" \u00b7 "),
+        avatar = e.avatar,
+        onPhone = e.apps.any { it in installed },
+    )
 
     private fun writeImport() {
         val scoped = scopedEntries() ?: return
@@ -224,19 +228,36 @@ class MainActivity : AppCompatActivity() {
             return
         }
         Store.setLastWrite(this, System.currentTimeMillis())
-        refreshStatus()
-        val file = displayName(this, uri)
-        val pre = getString(
-            if (Store.prerelease(this)) R.string.prerelease_on else R.string.prerelease_off
+        showImportSheet(displayName(this, uri), entries.size)
+    }
+
+    private fun showImportSheet(file: String, count: Int) {
+        val sheet = sheet(R.layout.sheet_import)
+        sheet.findViewById<TextView>(R.id.importSummary)!!.text = getString(
+            R.string.import_summary,
+            resources.getQuantityString(R.plurals.sources, count, count),
+            getString(if (Store.prerelease(this)) R.string.prerelease_on else R.string.prerelease_off),
+            file,
         )
-        val message = getString(R.string.import_written, file, entries.size, pre) + "\n\n" +
-            getString(R.string.import_help)
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.import_title)
-            .setMessage(message)
-            .setPositiveButton(R.string.open_morphe) { _, _ -> openMorphe() }
-            .setNegativeButton(R.string.close, null)
-            .show()
+        sheet.findViewById<TextView>(R.id.step2)!!.text = getString(R.string.import_step2, file)
+        sheet.findViewById<View>(R.id.openMorphe)!!.setOnClickListener {
+            sheet.dismiss()
+            openMorphe()
+        }
+        sheet.show()
+    }
+
+    /** A fully expanded bottom sheet whose `group` children read as one segmented list. */
+    private fun sheet(layout: Int): BottomSheetDialog {
+        val sheet = BottomSheetDialog(this)
+        sheet.setContentView(layout)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+        val group = sheet.findViewById<ViewGroup>(R.id.group)!!
+        group.children.forEachIndexed { i, item ->
+            (item as ListItemLayout).updateAppearance(i, group.childCount)
+        }
+        return sheet
     }
 
     private fun openMorphe() {
@@ -245,21 +266,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openSettings() {
-        val sheet = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.sheet_settings, null)
-        sheet.setContentView(view)
+        val sheet = sheet(R.layout.sheet_settings)
+        val prerelease = sheet.findViewById<MaterialSwitch>(R.id.switchPrerelease)!!
+        val daily = sheet.findViewById<MaterialSwitch>(R.id.switchDaily)!!
+        val keep = sheet.findViewById<TextInputEditText>(R.id.keepEdit)!!
 
-        val prereleaseSwitch = view.findViewById<MaterialSwitch>(R.id.switchPrerelease)
-        val dailySwitch = view.findViewById<MaterialSwitch>(R.id.switchDaily)
-        val keepEdit = view.findViewById<TextInputEditText>(R.id.keepEdit)
+        val written = Store.lastWrite(this)
+        sheet.findViewById<TextView>(R.id.lastWrite)!!.text =
+            if (written > 0) getString(R.string.last_write, ago(written))
+            else getString(R.string.last_write_never)
 
-        prereleaseSwitch.isChecked = Store.prerelease(this)
-        prereleaseSwitch.setOnCheckedChangeListener { _, checked ->
-            Store.setPrerelease(this, checked)
-        }
+        prerelease.isChecked = Store.prerelease(this)
+        prerelease.setOnCheckedChangeListener { _, checked -> Store.setPrerelease(this, checked) }
+        sheet.findViewById<View>(R.id.rowPrerelease)!!.setOnClickListener { prerelease.toggle() }
 
-        dailySwitch.isChecked = Store.dailyJob(this)
-        dailySwitch.setOnCheckedChangeListener { _, checked ->
+        daily.isChecked = Store.dailyJob(this)
+        daily.setOnCheckedChangeListener { _, checked ->
             if (checked) {
                 askNotifications()
                 SyncWorker.schedule(this)
@@ -268,11 +290,10 @@ class MainActivity : AppCompatActivity() {
             }
             Store.setDailyJob(this, checked)
         }
+        sheet.findViewById<View>(R.id.rowDaily)!!.setOnClickListener { daily.toggle() }
 
-        keepEdit.setText(Store.keep(this))
-        keepEdit.doAfterTextChanged { Store.setKeep(this, it?.toString() ?: "") }
-
-        view.findViewById<MaterialButton>(R.id.doneBtn).setOnClickListener { sheet.dismiss() }
+        keep.setText(Store.keep(this))
+        keep.doAfterTextChanged { Store.setKeep(this, it?.toString() ?: "") }
         sheet.show()
     }
 

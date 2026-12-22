@@ -1,5 +1,6 @@
 package dev.parideboy.morphesync
 
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,6 +24,9 @@ data class CatalogEntry(
     val branch: String? = null,
     val name: String? = null,
     val apps: List<String> = emptyList(),
+    val avatar: String? = null,
+    val patches: Int = 0,
+    val stars: Int = 0,
     var url: String? = null,
     var ok: Boolean = false,
 ) {
@@ -57,6 +61,7 @@ fun httpGet(url: String, timeoutMs: Int = 25_000): String? {
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             instanceFollowRedirects = true
+            useCaches = false // the disk cache is for avatars; checks must be fresh
             setRequestProperty("User-Agent", USER_AGENT)
         }
         if (conn.responseCode !in 200..299) return null
@@ -103,7 +108,12 @@ fun resolveOne(entry: CatalogEntry): CatalogEntry {
 
 fun fetchCatalog(): List<CatalogEntry> {
     val body = httpGet(BUNDLES_URL, 30_000) ?: throw IllegalStateException("Cannot fetch $BUNDLES_URL")
-    val arr = JSONObject(body).getJSONArray("bundles")
+    return parseCatalog(body)
+}
+
+/** Reads the site's bundles.json, or our own saved copy, which adds `url` and `ok`. */
+fun parseCatalog(json: String): List<CatalogEntry> {
+    val arr = JSONObject(json).getJSONArray("bundles")
     val out = ArrayList<CatalogEntry>(arr.length())
     for (i in 0 until arr.length()) {
         val o = arr.optJSONObject(i) ?: continue
@@ -118,10 +128,36 @@ fun fetchCatalog(): List<CatalogEntry> {
                 apps = o.optJSONArray("targetApps")?.let { apps ->
                     (0 until apps.length()).mapNotNull { k -> apps.optString(k).ifBlank { null } }
                 }.orEmpty(),
+                avatar = o.optString("avatarUrl").takeIf { it.startsWith("https://") },
+                patches = o.optInt("patchCount"),
+                stars = o.optInt("stars"),
+                url = o.optString("url").ifBlank { null },
+                ok = o.optBoolean("ok"),
             )
         )
     }
     return out
+}
+
+/** Inverse of [parseCatalog], for the copy shown when the app opens. */
+fun catalogToJson(entries: List<CatalogEntry>): String {
+    val arr = JSONArray()
+    for (e in entries) {
+        arr.put(
+            JSONObject()
+                .put("repo", e.repo)
+                .put("source", e.source)
+                .putOpt("branch", e.branch)
+                .putOpt("name", e.name)
+                .put("targetApps", JSONArray(e.apps))
+                .putOpt("avatarUrl", e.avatar)
+                .put("patchCount", e.patches)
+                .put("stars", e.stars)
+                .putOpt("url", e.url)
+                .put("ok", e.ok)
+        )
+    }
+    return JSONObject().put("bundles", arr).toString()
 }
 
 /** Probes every entry, 16 in flight, reporting (done, total). */
@@ -167,3 +203,19 @@ fun onlyInstalled(entries: List<CatalogEntry>, installed: Set<String>): List<Cat
 /** Stable fingerprint of the catalog's URL set, for the background change notice. */
 fun catalogSignature(entries: List<CatalogEntry>): String =
     entries.mapNotNull { it.url }.sorted().joinToString("\n").hashCode().toString()
+
+/** "just now", "5 min ago", "3 h ago", "2 days ago". */
+fun ago(then: Long, now: Long = System.currentTimeMillis()): String {
+    val minutes = (now - then) / 60_000
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        minutes < 24 * 60 -> "${minutes / 60} h ago"
+        minutes < 48 * 60 -> "yesterday"
+        else -> "${minutes / (24 * 60)} days ago"
+    }
+}
+
+/** 950 -> "950", 1240 -> "1.2k". */
+fun shortCount(n: Int): String =
+    if (n < 1000) n.toString() else "${n / 1000}.${n % 1000 / 100}k".replace(".0k", "k")
